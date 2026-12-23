@@ -33,16 +33,27 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 #codeIn{text-transform:uppercase;letter-spacing:.2em;font-weight:700}
 .code{font-size:26px;font-weight:800;letter-spacing:.14em}
 .player{border:2px solid var(--line);border-radius:14px;padding:12px;background:var(--panel);min-width:0}
-.player.on{border-color:var(--hot)}
+.player.on{border-color:var(--hot);background:#3d4a2c;box-shadow:0 0 0 3px var(--hot)}
+.player.off{opacity:.72}
+.player{position:relative}
+.tag{position:absolute;top:-12px;left:10px;font-size:13px;font-weight:700;line-height:20px;padding:0 8px;border-radius:10px;visibility:hidden}
+.on .tag{visibility:visible;background:var(--hot);color:#1b1b12}
+.minis{display:flex;flex-wrap:wrap;gap:4px;min-height:48px;align-content:flex-start;margin-top:8px}
+.mini{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--c);border:1px solid #ffffff59}
+.mini i{font:800 10px/14px system-ui,sans-serif;width:14px;height:14px;border-radius:50%;background:#fff;color:#111;text-align:center}
+.mini.nine{background:linear-gradient(#fff 22%,#f2b705 22% 78%,#fff 78%)}
+.deadRow{display:flex;gap:10px;align-items:center;min-height:36px;margin-top:12px;padding:6px 12px;border:1px solid var(--line);border-radius:10px}
+.deadRow .minis{min-height:22px;margin:0}
 .name{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pts{font-size:60px;line-height:1.05;font-weight:800;font-variant-numeric:tabular-nums}
+.pts{font-size:54px;line-height:1.05;font-weight:800;font-variant-numeric:tabular-nums}
 .sub{font-size:14px;color:var(--dim)}
 .track{height:8px;border-radius:4px;background:var(--bg);margin:8px 0;overflow:hidden}
 .fill{height:100%;background:var(--hot)}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;margin:14px 0}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;margin:8px 0}
 .stats b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
-.balls{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:12px 0}
-.ball{aspect-ratio:1;padding:0;border-radius:50%;border:2px solid #ffffff40;display:grid;place-items:center;background:var(--c)}
+.balls{display:grid;grid-template-columns:repeat(5,1fr);gap:8px 10px;margin:8px 0 12px;justify-items:center}
+#hint{margin:0}
+.ball{width:52px;min-height:0;aspect-ratio:1;padding:0;border-radius:50%;border:2px solid #ffffff40;display:grid;place-items:center;background:var(--c)}
 .ball i{font-style:normal;background:#fff;color:#111;border-radius:50%;width:54%;aspect-ratio:1;display:grid;place-items:center;font-weight:800}
 .ball.nine{background:linear-gradient(#fff 22%,#f2b705 22% 78%,#fff 78%)}
 .armed{background:var(--bad);border-color:var(--bad);color:#1b1b12}
@@ -76,7 +87,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
   <div class="bar"><div><span class="sub">Game code</span><div class="code" id="code"></div></div><div class="bar"><button id="share">Share</button><button id="leave">Leave</button></div></div>
   <p class="warn" id="offline" hidden>No connection. Reconnecting…</p>
   <div class="card win" id="win" hidden></div>
-  <div class="two" id="players" style="margin-top:14px"></div>
+  <div class="two" id="players" style="margin-top:18px"></div>
+  <div class="deadRow"><span class="sub">Dead this rack</span><div class="minis" id="deadMinis"></div></div>
   <div class="stats"><div><b id="inn"></b><span class="sub">Innings</span></div><div><b id="dead"></b><span class="sub">Dead balls</span></div><div><b id="rack"></b><span class="sub">Rack</span></div></div>
   <div id="controls">
     <p id="hint" aria-live="polite"></p>
@@ -112,7 +124,7 @@ const mem = {
 /* ---------- Rules: the whole score is worked out from a list of taps ----------
    b5 = shooter made the 5, d3 = the 3 is dead, t = turn over */
 function tally(g){
-  const s = {turn:g.first, innings:0, rack:1, score:[0,0], dead:0, gone:{}, winner:null};
+  const s = {turn:g.first, innings:0, rack:1, score:[0,0], dead:0, gone:{}, made:[[],[]], deadNow:[], winner:null};
   for (const e of g.log || []){
     if (s.winner !== null) break;
     const k = e[0], n = Number(e.slice(1));
@@ -122,15 +134,15 @@ function tally(g){
     } else if (s.gone[n]) {
       continue;
     } else if (k === 'd' && n < 9){
-      s.gone[n] = 'dead'; s.dead++;
+      s.gone[n] = 'dead'; s.dead++; s.deadNow.push(n);
     } else if (k === 'b'){
-      s.gone[n] = 'made';
+      s.gone[n] = 'made'; s.made[s.turn].push(n);
       const target = TARGETS[g.players[s.turn].sl];   // points past the target aren't counted
       s.score[s.turn] = Math.min(target, s.score[s.turn] + (n === 9 ? 2 : 1));
       if (s.score[s.turn] >= target) s.winner = s.turn;
       else if (n === 9){           // balls left on the table are dead; same shooter breaks
         s.dead += 9 - Object.keys(s.gone).length;
-        s.rack++; s.gone = {};
+        s.rack++; s.gone = {}; s.made = [[],[]]; s.deadNow = [];
       }
     }
   }
@@ -201,6 +213,16 @@ async function act(e){
   } catch { toast("That didn't save. Try again.") }
 }
 
+// Small ball icons for the current rack
+const minis = list => list.map(n => {
+  const b = document.createElement('span');
+  b.className = 'mini' + (n === 9 ? ' nine' : '');
+  if (n < 9) b.style.setProperty('--c', COLORS[n]);
+  b.setAttribute('role', 'img'); b.setAttribute('aria-label', n + ' ball');
+  b.innerHTML = '<i>' + n + '</i>';
+  return b;
+});
+
 function render(){
   const s = tally(game), over = s.winner !== null, P = game.players;
   $('code').textContent = code;
@@ -209,17 +231,19 @@ function render(){
   if (over) $('win').textContent = P[s.winner].name + ' wins!';
   $('players').replaceChildren(...P.map((p,i) => {
     const t = TARGETS[p.sl], el = document.createElement('div');
-    el.className = 'player' + (!over && s.turn === i ? ' on' : '');
-    el.innerHTML = '<div class="name"></div><div class="sub"></div><div class="pts"></div><div class="track"><div class="fill"></div></div><div class="sub"></div>';
-    const [name, sl, pts, track, need] = el.children;
+    el.className = 'player' + (over ? '' : s.turn === i ? ' on' : ' off');
+    el.innerHTML = '<div class="tag">At the table</div><div class="name"></div><div class="sub"></div><div class="pts"></div><div class="track"><div class="fill"></div></div><div class="sub"></div><div class="minis"></div>';
+    const [, name, sl, pts, track, need, made] = el.children;
+    made.append(...minis(s.made[i]));
     name.textContent = p.name; sl.textContent = 'Skill level ' + p.sl;
     pts.textContent = s.score[i];
     track.firstChild.style.width = Math.min(100, s.score[i] / t * 100) + '%';
     need.textContent = 'Needs ' + Math.max(0, t - s.score[i]) + ' more of ' + t;
     return el;
   }));
+  $('deadMinis').replaceChildren(...minis(s.deadNow));
   $('controls').hidden = !canScore; $('help').hidden = canScore;
-  $('hint').textContent = over ? 'Game over. Undo if that was a mis-tap.' : armed ? 'Tap the ball that is dead.' : P[s.turn].name + ' is shooting. Tap each ball made, the 9 last.';
+  $('hint').textContent = over ? 'Game over. Undo if that was a mis-tap.' : armed ? 'Tap the ball that is dead.' : 'Tap each ball made, the 9 last.';
   $('balls').replaceChildren(...[1,2,3,4,5,6,7,8,9].map(n => {
     const b = document.createElement('button');
     b.className = 'ball' + (n === 9 ? ' nine' : '');
