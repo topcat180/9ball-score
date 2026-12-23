@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nine Ball Score</title>
+<meta name="claude:search" content="A nine-ball pool scorekeeper using APA skill level targets. Tap balls as they are made, end turns, mark dead balls and undo. Dark green table look with big scores for two players.">
+<meta name="theme-color" content="#0f2a2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nine Ball">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+:root{--bg:#0f2a2e;--panel:#173a3f;--line:#2b555b;--ink:#f3f1e7;--dim:#a9c0c0;--hot:#ffc93c;--bad:#ff8a73}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,-apple-system,Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+main{max-width:520px;margin:auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
+h1{font-size:28px;margin:8px 0 4px}h2{font-size:18px;margin:0 0 12px}
+p{margin:0 0 12px;color:var(--dim)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}
+label{display:block;font-size:14px;color:var(--dim);margin-bottom:4px}
+input,select,button{font:inherit;color:inherit;min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:8px 12px;width:100%}
+button{cursor:pointer;font-weight:600;touch-action:manipulation}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.main{background:var(--hot);border-color:var(--hot);color:#1b1b12}
+.row{display:grid;grid-template-columns:1fr 128px;gap:10px;margin-bottom:12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bar{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.bar button{width:auto}
+#codeIn{text-transform:uppercase;letter-spacing:.2em;font-weight:700}
+.code{font-size:26px;font-weight:800;letter-spacing:.14em}
+.player{border:2px solid var(--line);border-radius:14px;padding:12px;background:var(--panel);min-width:0}
+.player.on{border-color:var(--hot)}
+.name{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pts{font-size:60px;line-height:1.05;font-weight:800;font-variant-numeric:tabular-nums}
+.sub{font-size:14px;color:var(--dim)}
+.track{height:8px;border-radius:4px;background:var(--bg);margin:8px 0;overflow:hidden}
+.fill{height:100%;background:var(--hot)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;margin:14px 0}
+.stats b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+.balls{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:12px 0}
+.ball{aspect-ratio:1;padding:0;border-radius:50%;border:2px solid #ffffff40;display:grid;place-items:center;background:var(--c)}
+.ball i{font-style:normal;background:#fff;color:#111;border-radius:50%;width:54%;aspect-ratio:1;display:grid;place-items:center;font-weight:800}
+.ball.nine{background:linear-gradient(#fff 22%,#f2b705 22% 78%,#fff 78%)}
+.armed{background:var(--bad);border-color:var(--bad);color:#1b1b12}
+.win{background:var(--hot);color:#1b1b12;text-align:center;font-size:22px;font-weight:800}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));max-width:488px;margin:auto;background:#fff;color:#111;padding:12px 16px;border-radius:10px;text-align:center}
+.warn{color:var(--bad);font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<section id="home">
+  <h1>Nine Ball Score</h1>
+  <p>APA scoring, live on everyone's phone.</p>
+  <p class="warn" id="localNote" hidden>Practice mode: live sharing isn't connected yet, so games stay on this device.</p>
+  <form class="card" id="joinForm">
+    <h2>Join a game</h2>
+    <label for="codeIn">Game code</label>
+    <div class="row"><input id="codeIn" maxlength="4" autocomplete="off" autocapitalize="characters" required><button>Join</button></div>
+  </form>
+  <form class="card" id="newForm">
+    <h2>Start a game</h2>
+    <div class="row"><div><label for="n0">Player 1</label><input id="n0" maxlength="20" required></div><div><label for="s0">Skill level</label><select id="s0"></select></div></div>
+    <div class="row"><div><label for="n1">Player 2</label><input id="n1" maxlength="20" required></div><div><label for="s1">Skill level</label><select id="s1"></select></div></div>
+    <label for="first">Who won the lag?</label>
+    <select id="first"><option value="0">Player 1</option><option value="1">Player 2</option></select>
+    <button class="main" style="margin-top:14px">Start game</button>
+  </form>
+</section>
+
+<section id="game" hidden>
+  <div class="bar"><div><span class="sub">Game code</span><div class="code" id="code"></div></div><div class="bar"><button id="share">Share</button><button id="leave">Leave</button></div></div>
+  <p class="warn" id="offline" hidden>No connection. Reconnecting…</p>
+  <div class="card win" id="win" hidden></div>
+  <div class="two" id="players" style="margin-top:14px"></div>
+  <div class="stats"><div><b id="inn"></b><span class="sub">Innings</span></div><div><b id="dead"></b><span class="sub">Dead balls</span></div><div><b id="rack"></b><span class="sub">Rack</span></div></div>
+  <div id="controls">
+    <p id="hint" aria-live="polite"></p>
+    <div class="balls" id="balls"></div>
+    <button class="main" id="turn"></button>
+    <div class="two" style="margin-top:10px"><button id="deadBtn" aria-pressed="false">Dead ball</button><button id="undo">Undo</button></div>
+  </div>
+  <button id="help" hidden>Help keep score</button>
+</section>
+</main>
+<div id="toast" role="status" hidden></div>
+
+<script type="module">
+// Firebase web config (public by design). Set this to null for practice mode on one device.
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDgsfAmGDdX2rwsJIo3yH3kQ2KXEIbTu0Q",
+  authDomain: "ball-pool-scorer.firebaseapp.com",
+  databaseURL: "https://ball-pool-scorer-default-rtdb.firebaseio.com",
+  projectId: "ball-pool-scorer",
+  storageBucket: "ball-pool-scorer.firebasestorage.app",
+  messagingSenderId: "840757486435",
+  appId: "1:840757486435:web:ab9538718a51ddeeafa956"
+};
+
+const TARGETS = {1:14,2:19,3:25,4:31,5:38,6:46,7:55,8:65,9:75};
+const COLORS = ['','#f2b705','#1f5fc4','#d62f2f','#6a3fa0','#ee7a1a','#1d8a4e','#8a2432','#151515'];
+const $ = id => document.getElementById(id);
+const mem = {
+  get(k){try{return localStorage.getItem(k)}catch{return null}},
+  set(k,v){try{localStorage.setItem(k,v)}catch{}}
+};
+
+/* ---------- Rules: the whole score is worked out from a list of taps ----------
+   b5 = shooter made the 5, d3 = the 3 is dead, t = turn over */
+function tally(g){
+  const s = {turn:g.first, innings:0, rack:1, score:[0,0], dead:0, gone:{}, winner:null};
+  for (const e of g.log || []){
+    if (s.winner !== null) break;
+    const k = e[0], n = Number(e.slice(1));
+    if (k === 't'){
+      s.turn = 1 - s.turn;
+      if (s.turn === g.first) s.innings++;
+    } else if (s.gone[n]) {
+      continue;
+    } else if (k === 'd' && n < 9){
+      s.gone[n] = 'dead'; s.dead++;
+    } else if (k === 'b'){
+      s.gone[n] = 'made';
+      const target = TARGETS[g.players[s.turn].sl];   // points past the target aren't counted
+      s.score[s.turn] = Math.min(target, s.score[s.turn] + (n === 9 ? 2 : 1));
+      if (s.score[s.turn] >= target) s.winner = s.turn;
+      else if (n === 9){           // balls left on the table are dead; same shooter breaks
+        s.dead += 9 - Object.keys(s.gone).length;
+        s.rack++; s.gone = {};
+      }
+    }
+  }
+  return s;
+}
+
+/* ---------- Storage: Firebase when configured, this device otherwise ---------- */
+async function openStore(){
+  if (!FIREBASE_CONFIG){
+    const key = c => 'game:' + c, subs = new Set();
+    const read = c => JSON.parse(mem.get(key(c)) || 'null');
+    addEventListener('storage', () => subs.forEach(f => f()));
+    return {
+      async create(c,g){ if (read(c)) return false; mem.set(key(c), JSON.stringify(g)); return true },
+      watch(c,cb){ const f = () => cb(read(c)); subs.add(f); f(); return () => subs.delete(f) },
+      async change(c,fn){ const g = fn(read(c)); if (!g) return false; mem.set(key(c), JSON.stringify(g)); subs.forEach(f => f()); return true },
+      online(){}
+    };
+  }
+  const base = 'https://www.gstatic.com/firebasejs/10.12.2/';
+  const [{initializeApp}, db] = await Promise.all([import(base+'firebase-app.js'), import(base+'firebase-database.js')]);
+  const d = db.getDatabase(initializeApp(FIREBASE_CONFIG));
+  const at = c => db.ref(d, 'games/' + c);
+  return {
+    async create(c,g){ return (await db.runTransaction(at(c), cur => cur === null ? g : undefined)).committed },
+    watch(c,cb,err){ return db.onValue(at(c), s => cb(s.val()), err) },
+    async change(c,fn){ return (await db.runTransaction(at(c), cur => cur ? fn(cur) : undefined)).committed },
+    online(cb){ db.onValue(db.ref(d,'.info/connected'), s => cb(s.val())) }
+  };
+}
+
+let store, code = null, game = null, stop = null, canScore = false, armed = false, online = true, toastTimer;
+function toast(t){ $('toast').textContent = t; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 3000) }
+const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), n => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[n % 31]).join('');
+
+function enter(c, scoring){
+  if (stop) stop();
+  code = c; game = null; canScore = scoring; armed = false;
+  let seen = false;
+  stop = store.watch(c, g => {
+    if (code !== c) return;
+    if (!g){ if (!seen){ toast('No game found with code ' + c); setTimeout(leave) } return }
+    seen = true; game = g;
+    history.replaceState(null, '', '#' + c);
+    $('home').hidden = true; $('game').hidden = false;
+    render();
+  }, () => { toast("Couldn't open that game"); leave() });
+}
+function leave(){
+  if (stop) stop();
+  stop = null; code = null; game = null;
+  history.replaceState(null, '', location.pathname + location.search);
+  $('game').hidden = true; $('home').hidden = false;
+}
+
+// Each tap only counts if the score hasn't changed since this phone last saw it.
+async function act(e){
+  if (!game) return;
+  const seen = (game.log || []).length;
+  armed = false;
+  try {
+    const ok = await store.change(code, g => {
+      const log = g.log || [];
+      if (log.length !== seen) return undefined;
+      return {...g, log: e === 'undo' ? log.slice(0, -1) : [...log, e]};
+    });
+    if (!ok) toast('Someone else just updated the score. Check it and tap again.');
+  } catch { toast("That didn't save. Try again.") }
+}
+
+function render(){
+  const s = tally(game), over = s.winner !== null, P = game.players;
+  $('code').textContent = code;
+  $('inn').textContent = s.innings; $('dead').textContent = s.dead; $('rack').textContent = s.rack;
+  $('win').hidden = !over;
+  if (over) $('win').textContent = P[s.winner].name + ' wins!';
+  $('players').replaceChildren(...P.map((p,i) => {
+    const t = TARGETS[p.sl], el = document.createElement('div');
+    el.className = 'player' + (!over && s.turn === i ? ' on' : '');
+    el.innerHTML = '<div class="name"></div><div class="sub"></div><div class="pts"></div><div class="track"><div class="fill"></div></div><div class="sub"></div>';
+    const [name, sl, pts, track, need] = el.children;
+    name.textContent = p.name; sl.textContent = 'Skill level ' + p.sl;
+    pts.textContent = s.score[i];
+    track.firstChild.style.width = Math.min(100, s.score[i] / t * 100) + '%';
+    need.textContent = 'Needs ' + Math.max(0, t - s.score[i]) + ' more of ' + t;
+    return el;
+  }));
+  $('controls').hidden = !canScore; $('help').hidden = canScore;
+  $('hint').textContent = over ? 'Game over. Undo if that was a mis-tap.' : armed ? 'Tap the ball that is dead.' : P[s.turn].name + ' is shooting. Tap each ball made, the 9 last.';
+  $('balls').replaceChildren(...[1,2,3,4,5,6,7,8,9].map(n => {
+    const b = document.createElement('button');
+    b.className = 'ball' + (n === 9 ? ' nine' : '');
+    if (n < 9) b.style.setProperty('--c', COLORS[n]);
+    b.innerHTML = '<i>' + n + '</i>';
+    b.setAttribute('aria-label', n + ' ball' + (s.gone[n] ? ', ' + s.gone[n] : ''));
+    b.disabled = over || !!s.gone[n] || (armed && n === 9);
+    b.onclick = () => act((armed ? 'd' : 'b') + n);
+    return b;
+  }));
+  $('turn').textContent = "End " + P[s.turn].name + "'s turn"; $('turn').disabled = over;
+  $('deadBtn').disabled = over; $('deadBtn').className = armed ? 'armed' : '';
+  $('deadBtn').textContent = armed ? 'Cancel dead ball' : 'Dead ball'; $('deadBtn').setAttribute('aria-pressed', armed);
+  $('undo').disabled = !(game.log || []).length;
+}
+
+/* ---------- Buttons ---------- */
+for (const i of [0,1]){
+  for (const sl in TARGETS) $('s'+i).add(new Option(sl + ' (' + TARGETS[sl] + ' pts)', sl));
+  $('s'+i).value = mem.get('s'+i) || 3; $('n'+i).value = mem.get('n'+i) || '';
+  const label = () => $('first').options[i].text = $('n'+i).value.trim() || 'Player ' + (i+1);
+  $('n'+i).oninput = label; label();
+}
+$('newForm').onsubmit = async ev => {
+  ev.preventDefault();
+  const players = [0,1].map(i => ({name: $('n'+i).value.trim() || 'Player ' + (i+1), sl: Number($('s'+i).value)}));
+  players.forEach((p,i) => { mem.set('n'+i, p.name); mem.set('s'+i, p.sl) });
+  if (!online) return toast('Not connected yet. Check your internet and try again.');
+  const g = {players, first: Number($('first').value), created: Date.now(), log: []};
+  try {
+    for (let n = 0; n < 5; n++){ const c = newCode(); if (await store.create(c, g)) return enter(c, true) }
+    toast("Couldn't start a game. Try again.");
+  } catch { toast("Couldn't start a game. Check your connection.") }
+};
+$('joinForm').onsubmit = ev => {
+  ev.preventDefault();
+  const c = $('codeIn').value.trim().toUpperCase();
+  if (!online) return toast('Not connected yet. Check your internet and try again.');
+  /^[A-Z0-9]{4}$/.test(c) ? enter(c, false) : toast('Codes are 4 letters or numbers');
+};
+$('turn').onclick = () => act('t');
+$('undo').onclick = () => act('undo');
+$('deadBtn').onclick = () => { armed = !armed; render() };
+$('help').onclick = () => { canScore = true; render() };
+$('leave').onclick = leave;
+$('share').onclick = async () => {
+  const url = location.href;
+  try {
+    if (navigator.share) await navigator.share({title:'Nine Ball Score', text:'Watch our game. Code ' + code, url});
+    else { await navigator.clipboard.writeText(url); toast('Link copied') }
+  } catch (e) { if (e.name !== 'AbortError') toast('Give them the code ' + code) }
+};
+const fromLink = () => { const c = location.hash.slice(1).toUpperCase(); if (/^[A-Z0-9]{4}$/.test(c) && c !== code) enter(c, false) };
+
+try {
+  store = await openStore();
+  $('localNote').hidden = !!FIREBASE_CONFIG;
+  $('share').hidden = !FIREBASE_CONFIG;
+  store.online(on => { online = on; $('offline').hidden = on });
+  addEventListener('hashchange', fromLink);
+  fromLink();
+} catch { toast("Couldn't connect. Check your internet and reload.") }
+</script>
+</body>
+</html>

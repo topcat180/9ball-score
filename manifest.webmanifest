@@ -1,0 +1,9 @@
+{
+  "name": "Nine Ball Score",
+  "short_name": "Nine Ball",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0f2a2e",
+  "theme_color": "#0f2a2e",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }]
+}
