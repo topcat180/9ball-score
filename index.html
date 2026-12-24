@@ -52,11 +52,15 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .stats{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;margin:8px 0}
 .stats b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
 .balls{display:grid;grid-template-columns:repeat(5,1fr);gap:8px 10px;margin:8px 0 12px;justify-items:center}
-#hint{margin:0}
+#hint{margin:0 0 12px;font-size:15px}
 .ball{width:52px;min-height:0;aspect-ratio:1;padding:0;border-radius:50%;border:2px solid #ffffff40;display:grid;place-items:center;background:var(--c)}
 .ball i{font-style:normal;background:#fff;color:#111;border-radius:50%;width:54%;aspect-ratio:1;display:grid;place-items:center;font-weight:800}
 .ball.nine{background:linear-gradient(#fff 22%,#f2b705 22% 78%,#fff 78%)}
-.armed{background:var(--bad);border-color:var(--bad);color:#1b1b12}
+.ball{position:relative}
+.ball.made::before,.ball.dead::before{content:'';position:absolute;inset:-2px;border-radius:50%;background:#0f2a2eb8}
+.ball.made::after,.ball.dead::after{position:absolute;right:-5px;top:-5px;width:22px;height:22px;border-radius:50%;font:800 13px/22px system-ui,sans-serif;color:#1b1b12;text-align:center}
+.ball.made::after{content:'✓';background:var(--hot)}
+.ball.dead::after{content:'✕';background:var(--bad)}
 .win{background:var(--hot);color:#1b1b12;text-align:center;font-size:22px;font-weight:800}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));max-width:488px;margin:auto;background:#fff;color:#111;padding:12px 16px;border-radius:10px;text-align:center}
 .warn{color:var(--bad);font-size:14px}
@@ -94,7 +98,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
     <p id="hint" aria-live="polite"></p>
     <div class="balls" id="balls"></div>
     <button class="main" id="turn"></button>
-    <div class="two" style="margin-top:10px"><button id="deadBtn" aria-pressed="false">Dead ball</button><button id="undo">Undo</button></div>
+    <button id="undo" style="margin-top:10px">Undo</button>
   </div>
   <button id="help" hidden>Help keep score</button>
 </section>
@@ -122,21 +126,30 @@ const mem = {
 };
 
 /* ---------- Rules: the whole score is worked out from a list of taps ----------
-   b5 = shooter made the 5, d3 = the 3 is dead, t = turn over */
+   b5 = shooter made the 5, d5 = the 5 is dead, x5 = the 5 is back on the table, t = turn over */
 function tally(g){
-  const s = {turn:g.first, innings:0, rack:1, score:[0,0], dead:0, gone:{}, made:[[],[]], deadNow:[], winner:null};
+  const s = {turn:g.first, innings:0, rack:1, score:[0,0], dead:0, gone:{}, made:[[],[]], deadNow:[], by:{}, winner:null, last:null};
   for (const e of g.log || []){
-    if (s.winner !== null) break;
     const k = e[0], n = Number(e.slice(1));
+    // After a win, only the winning ball can still be corrected (unless it was the 9)
+    if (s.winner !== null && !(n === s.last && n < 9 && (k === 'd' || k === 'x'))) continue;
     if (k === 't'){
       s.turn = 1 - s.turn;
       if (s.turn === g.first) s.innings++;
+    } else if ((k === 'd' || k === 'x') && n < 9){
+      if (s.gone[n] === 'made'){           // take back the point
+        const p = s.by[n];
+        s.score[p]--; s.made[p] = s.made[p].filter(m => m !== n);
+        s.winner = null;
+      } else if (s.gone[n] === 'dead'){
+        s.dead--; s.deadNow = s.deadNow.filter(m => m !== n);
+      }
+      delete s.gone[n];
+      if (k === 'd'){ s.gone[n] = 'dead'; s.dead++; s.deadNow.push(n) }
     } else if (s.gone[n]) {
       continue;
-    } else if (k === 'd' && n < 9){
-      s.gone[n] = 'dead'; s.dead++; s.deadNow.push(n);
     } else if (k === 'b'){
-      s.gone[n] = 'made'; s.made[s.turn].push(n);
+      s.gone[n] = 'made'; s.by[n] = s.turn; s.last = n; s.made[s.turn].push(n);
       const target = TARGETS[g.players[s.turn].sl];   // points past the target aren't counted
       s.score[s.turn] = Math.min(target, s.score[s.turn] + (n === 9 ? 2 : 1));
       if (s.score[s.turn] >= target) s.winner = s.turn;
@@ -174,17 +187,19 @@ async function openStore(){
   };
 }
 
-let store, code = null, game = null, stop = null, canScore = false, armed = false, online = true, toastTimer;
+let store, code = null, game = null, stop = null, canScore = false, online = true, toastTimer;
+let ownLog = '', otherAt = 0, rackAt = 0;   // when another phone last changed the score; when this phone last tapped the 9
 function toast(t){ $('toast').textContent = t; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 3000) }
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), n => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[n % 31]).join('');
 
 function enter(c, scoring){
   if (stop) stop();
-  code = c; game = null; canScore = scoring; armed = false;
+  code = c; game = null; canScore = scoring; otherAt = rackAt = 0;
   let seen = false;
   stop = store.watch(c, g => {
     if (code !== c) return;
     if (!g){ if (!seen){ toast('No game found with code ' + c); setTimeout(leave) } return }
+    if (seen && JSON.stringify(g.log || []) !== ownLog) otherAt = Date.now();
     seen = true; game = g;
     history.replaceState(null, '', '#' + c);
     $('home').hidden = true; $('game').hidden = false;
@@ -202,12 +217,13 @@ function leave(){
 async function act(e){
   if (!game) return;
   const seen = (game.log || []).length;
-  armed = false;
   try {
     const ok = await store.change(code, g => {
       const log = g.log || [];
       if (log.length !== seen) return undefined;
-      return {...g, log: e === 'undo' ? log.slice(0, -1) : [...log, e]};
+      const next = e === 'undo' ? log.slice(0, -1) : [...log, e];
+      ownLog = JSON.stringify(next);
+      return {...g, log: next};
     });
     if (!ok) toast('Someone else just updated the score. Check it and tap again.');
   } catch { toast("That didn't save. Try again.") }
@@ -222,6 +238,14 @@ const minis = list => list.map(n => {
   b.innerHTML = '<i>' + n + '</i>';
   return b;
 });
+
+// Each tap moves a ball on: made, then dead, then back on the table
+function tapBall(n, state){
+  if (Date.now() - rackAt < 800) return;      // a double tap on the 9 must not score in the next rack
+  if (Date.now() - otherAt < 700) return toast('Someone else just updated the score. Check it and tap again.');
+  if (n === 9) rackAt = Date.now();
+  act((state === 'made' ? 'd' : state === 'dead' ? 'x' : 'b') + n);
+}
 
 function render(){
   const s = tally(game), over = s.winner !== null, P = game.players;
@@ -243,20 +267,18 @@ function render(){
   }));
   $('deadMinis').replaceChildren(...minis(s.deadNow));
   $('controls').hidden = !canScore; $('help').hidden = canScore;
-  $('hint').textContent = over ? 'Game over. Undo if that was a mis-tap.' : armed ? 'Tap the ball that is dead.' : 'Tap each ball made, the 9 last.';
+  $('hint').textContent = over ? (s.last < 9 ? 'Game over. If the ' + s.last + ' was dead, tap it again.' : 'Game over. Undo if that was a mis-tap.') : '1 tap made · 2 taps dead · 3 taps clear';
   $('balls').replaceChildren(...[1,2,3,4,5,6,7,8,9].map(n => {
     const b = document.createElement('button');
-    b.className = 'ball' + (n === 9 ? ' nine' : '');
+    b.className = 'ball' + (n === 9 ? ' nine' : '') + (s.gone[n] ? ' ' + s.gone[n] : '');
     if (n < 9) b.style.setProperty('--c', COLORS[n]);
     b.innerHTML = '<i>' + n + '</i>';
     b.setAttribute('aria-label', n + ' ball' + (s.gone[n] ? ', ' + s.gone[n] : ''));
-    b.disabled = over || !!s.gone[n] || (armed && n === 9);
-    b.onclick = () => act((armed ? 'd' : 'b') + n);
+    b.disabled = over && (n !== s.last || n === 9);
+    b.onclick = () => tapBall(n, s.gone[n]);
     return b;
   }));
   $('turn').textContent = "End " + P[s.turn].name + "'s turn"; $('turn').disabled = over;
-  $('deadBtn').disabled = over; $('deadBtn').className = armed ? 'armed' : '';
-  $('deadBtn').textContent = armed ? 'Cancel dead ball' : 'Dead ball'; $('deadBtn').setAttribute('aria-pressed', armed);
   $('undo').disabled = !(game.log || []).length;
 }
 
@@ -286,7 +308,6 @@ $('joinForm').onsubmit = ev => {
 };
 $('turn').onclick = () => act('t');
 $('undo').onclick = () => act('undo');
-$('deadBtn').onclick = () => { armed = !armed; render() };
 $('help').onclick = () => { canScore = true; render() };
 $('leave').onclick = leave;
 $('share').onclick = async () => {
