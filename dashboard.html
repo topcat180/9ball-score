@@ -28,7 +28,8 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
 .top input{width:22px;height:22px;accent-color:var(--bad);margin:0}
 .code{font-size:22px;font-weight:800;letter-spacing:.12em}
 .state{font-size:13px;font-weight:700;padding:2px 10px;border-radius:10px;border:1px solid var(--line);color:var(--dim)}
-.state.live{background:var(--hot);border-color:var(--hot);color:#1b1b12}
+.state.active{background:var(--hot);border-color:var(--hot);color:#1b1b12}
+.state.done{background:#5fd08a;border-color:#5fd08a;color:#0c2417}
 .who{display:flex;gap:8px;align-items:baseline;margin-top:4px}
 .who span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .who b{font-size:22px;font-variant-numeric:tabular-nums}
@@ -154,7 +155,7 @@ function render(){
     box.type = 'checkbox'; box.checked = picked.has(code); box.setAttribute('aria-label', 'Select game ' + code);
     box.onchange = () => { box.checked ? picked.add(code) : picked.delete(code); render() };
     label.append(box, el('span', 'code', code));
-    top.append(label, el('span', 'state' + (state === 'active' ? ' live' : ''), NAMES[state]));
+    top.append(label, el('span', 'state ' + state, NAMES[state]));
     card.append(top);
     if (s) g.players.forEach((p, i) => {
       const row = el('div', 'who');
