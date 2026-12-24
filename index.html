@@ -198,7 +198,7 @@ function enter(c, scoring){
   let seen = false;
   stop = store.watch(c, g => {
     if (code !== c) return;
-    if (!g){ if (!seen){ toast('No game found with code ' + c); setTimeout(leave) } return }
+    if (!g){ toast(seen ? 'This game was deleted' : 'No game found with code ' + c); setTimeout(() => { if (code === c) leave() }); return }
     if (seen && JSON.stringify(g.log || []) !== ownLog) otherAt = Date.now();
     seen = true; game = g;
     history.replaceState(null, '', '#' + c);
@@ -223,7 +223,7 @@ async function act(e){
       if (log.length !== seen) return undefined;
       const next = e === 'undo' ? log.slice(0, -1) : [...log, e];
       ownLog = JSON.stringify(next);
-      return {...g, log: next};
+      return {...g, log: next, updated: Date.now()};
     });
     if (!ok) toast('Someone else just updated the score. Check it and tap again.');
   } catch { toast("That didn't save. Try again.") }

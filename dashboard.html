@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Games dashboard</title>
+<meta name="theme-color" content="#0f2a2e">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+:root{--bg:#0f2a2e;--panel:#173a3f;--line:#2b555b;--ink:#f3f1e7;--dim:#a9c0c0;--hot:#ffc93c;--bad:#ff8a73}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,Roboto,sans-serif}
+main{max-width:1000px;margin:auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(110px + env(safe-area-inset-bottom))}
+h1{font-size:28px;margin:8px 0 4px}
+p{margin:0 0 12px;color:var(--dim)}
+button,.btn{font:inherit;font-weight:600;color:inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:8px 14px;cursor:pointer;text-decoration:none;display:inline-grid;place-items:center}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 16px}
+.tools button[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#1b1b12}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}
+.game{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:14px;min-width:0}
+.game.sel{border-color:var(--bad)}
+.top{display:flex;align-items:center;gap:10px}
+.top label{display:flex;align-items:center;gap:10px;min-height:44px;flex:1;cursor:pointer}
+.top input{width:22px;height:22px;accent-color:var(--bad);margin:0}
+.code{font-size:22px;font-weight:800;letter-spacing:.12em}
+.state{font-size:13px;font-weight:700;padding:2px 10px;border-radius:10px;border:1px solid var(--line);color:var(--dim)}
+.state.live{background:var(--hot);border-color:var(--hot);color:#1b1b12}
+.who{display:flex;gap:8px;align-items:baseline;margin-top:4px}
+.who span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.who b{font-size:22px;font-variant-numeric:tabular-nums}
+.sub{font-size:14px;color:var(--dim)}
+.info{margin:8px 0 12px}
+.acts{display:flex;gap:8px}.acts>*{flex:1}
+.danger{color:var(--bad)}
+.solid{background:var(--bad);border-color:var(--bad);color:#1b1b12}
+#bar{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:20px;max-width:min(420px,calc(100vw - 32px))}
+dialog::backdrop{background:#000a}
+dialog h2{font-size:20px;margin:0 0 8px}
+.warn{color:var(--bad)}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));max-width:420px;margin:auto;background:#fff;color:#111;padding:12px 16px;border-radius:10px;text-align:center}
+</style>
+</head>
+<body>
+<main>
+<h1>Games</h1>
+<p id="status" role="status">Connecting…</p>
+<div id="board" hidden>
+  <div class="tools" id="filters"></div>
+  <div id="list"></div>
+  <p id="none" hidden>No games here.</p>
+</div>
+</main>
+<div id="bar" hidden><span id="count"></span><button id="clear">Clear</button><button id="delSel" class="solid">Delete selected</button></div>
+<dialog id="ask"><h2 id="askTitle"></h2><p>Anyone scoring or watching will be sent back to the start screen. This can't be undone.</p><div class="acts"><button id="no">Keep</button><button id="yes" class="solid">Delete</button></div></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script type="module">
+// This page shows nothing without the private key, which is only in the owner's link (after the #)
+// and in the Firebase rules. Never write the key in this file: the repository is public.
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDgsfAmGDdX2rwsJIo3yH3kQ2KXEIbTu0Q",
+  authDomain: "ball-pool-scorer.firebaseapp.com",
+  databaseURL: "https://ball-pool-scorer-default-rtdb.firebaseio.com",
+  projectId: "ball-pool-scorer",
+  storageBucket: "ball-pool-scorer.firebasestorage.app",
+  messagingSenderId: "840757486435",
+  appId: "1:840757486435:web:ab9538718a51ddeeafa956"
+};
+const TARGETS = {1:14,2:19,3:25,4:31,5:38,6:46,7:55,8:65,9:75};
+
+/* Copied from index.html. If the scoring rules change there, change them here too. */
+function tally(g){
+  const s = {turn:g.first, innings:0, rack:1, score:[0,0], dead:0, gone:{}, made:[[],[]], deadNow:[], by:{}, winner:null, last:null};
+  for (const e of g.log || []){
+    const k = e[0], n = Number(e.slice(1));
+    // After a win, only the winning ball can still be corrected (unless it was the 9)
+    if (s.winner !== null && !(n === s.last && n < 9 && (k === 'd' || k === 'x'))) continue;
+    if (k === 't'){
+      s.turn = 1 - s.turn;
+      if (s.turn === g.first) s.innings++;
+    } else if ((k === 'd' || k === 'x') && n < 9){
+      if (s.gone[n] === 'made'){           // take back the point
+        const p = s.by[n];
+        s.score[p]--; s.made[p] = s.made[p].filter(m => m !== n);
+        s.winner = null;
+      } else if (s.gone[n] === 'dead'){
+        s.dead--; s.deadNow = s.deadNow.filter(m => m !== n);
+      }
+      delete s.gone[n];
+      if (k === 'd'){ s.gone[n] = 'dead'; s.dead++; s.deadNow.push(n) }
+    } else if (s.gone[n]) {
+      continue;
+    } else if (k === 'b'){
+      s.gone[n] = 'made'; s.by[n] = s.turn; s.last = n; s.made[s.turn].push(n);
+      const target = TARGETS[g.players[s.turn].sl];   // points past the target aren't counted
+      s.score[s.turn] = Math.min(target, s.score[s.turn] + (n === 9 ? 2 : 1));
+      if (s.score[s.turn] >= target) s.winner = s.turn;
+      else if (n === 9){           // balls left on the table are dead; same shooter breaks
+        s.dead += 9 - Object.keys(s.gone).length;
+        s.rack++; s.gone = {}; s.made = [[],[]]; s.deadNow = [];
+      }
+    }
+  }
+  return s;
+}
+
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e };
+const HOUR = 36e5;
+let games = {}, picked = new Set(), filter = 'all', db, d, key, asking = [], toastTimer;
+function toast(t){ $('toast').textContent = t; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 3500) }
+
+function ago(t){
+  const m = Math.floor((Date.now() - t) / 6e4);
+  return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.floor(m / 60) + ' hr ago' : Math.floor(m / 1440) + (m < 2880 ? ' day ago' : ' days ago');
+}
+function when(t){
+  const day = x => new Date(x).toDateString(), clock = new Date(t).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+  return (day(t) === day(Date.now()) ? 'Today' : day(t) === day(Date.now() - 24 * HOUR) ? 'Yesterday' : new Date(t).toLocaleDateString([], {month:'short', day:'numeric'})) + ', ' + clock;
+}
+// active = scored or started in the last hour; idle = unfinished but quiet; done = someone won
+function look(g){
+  try {
+    const s = tally(g), last = g.updated || g.created;
+    if (!g.players[1].name) throw 0;
+    return {s, state: s.winner !== null ? 'done' : Date.now() - last < HOUR ? 'active' : 'idle'};
+  } catch { return {s:null, state:'idle'} }
+}
+const NAMES = {all:'All', active:'Active', idle:'Idle', done:'Finished'};
+
+function render(){
+  const all = Object.entries(games).map(([code, g]) => ({code, g, ...look(g)})).sort((a, b) => (b.g.created || 0) - (a.g.created || 0));
+  for (const c of picked) if (!games[c]) picked.delete(c);
+  const n = f => all.filter(x => f === 'all' || x.state === f).length;
+  $('filters').replaceChildren(...Object.keys(NAMES).map(f => {
+    const b = el('button', '', NAMES[f] + ' (' + n(f) + ')');
+    b.setAttribute('aria-pressed', filter === f); b.onclick = () => { filter = f; render() };
+    return b;
+  }));
+  const shown = all.filter(x => filter === 'all' || x.state === filter);
+  if (shown.length > 1){
+    const every = shown.every(x => picked.has(x.code)), b = el('button', '', every ? 'Unselect these' : 'Select these');
+    b.onclick = () => { shown.forEach(x => every ? picked.delete(x.code) : picked.add(x.code)); render() };
+    $('filters').append(b);
+  }
+  $('none').hidden = shown.length > 0;
+  $('list').replaceChildren(...shown.map(({code, g, s, state}) => {
+    const card = el('section', 'game' + (picked.has(code) ? ' sel' : '')), top = el('div', 'top'), label = el('label'), box = el('input');
+    box.type = 'checkbox'; box.checked = picked.has(code); box.setAttribute('aria-label', 'Select game ' + code);
+    box.onchange = () => { box.checked ? picked.add(code) : picked.delete(code); render() };
+    label.append(box, el('span', 'code', code));
+    top.append(label, el('span', 'state' + (state === 'active' ? ' live' : ''), NAMES[state]));
+    card.append(top);
+    if (s) g.players.forEach((p, i) => {
+      const row = el('div', 'who');
+      row.append(el('span', '', p.name + (s.winner === i ? ' (won)' : '')), el('b', '', s.score[i]), el('span', 'sub', 'of ' + TARGETS[p.sl]));
+      card.append(row);
+    });
+    else card.append(el('p', '', "This game's data can't be read."));
+    const info = el('div', 'info sub');
+    if (g.created) info.append(el('div', '', 'Started ' + when(g.created) + ' (' + ago(g.created) + ')'));
+    if (g.updated) info.append(el('div', '', 'Last scored ' + ago(g.updated)));
+    if (s) info.append(el('div', '', 'Rack ' + s.rack + ' · ' + s.innings + (s.innings === 1 ? ' inning' : ' innings')));
+    const acts = el('div', 'acts'), open = el('a', 'btn', 'Watch'), del = el('button', 'danger', 'Delete');
+    open.href = './#' + encodeURIComponent(code); open.target = '_blank'; open.rel = 'noopener';
+    del.setAttribute('aria-label', 'Delete game ' + code); del.onclick = () => confirmDelete([code]);
+    acts.append(open, del); card.append(info, acts);
+    return card;
+  }));
+  $('bar').hidden = !picked.size;
+  $('count').textContent = picked.size + ' selected';
+}
+
+function confirmDelete(codes){
+  asking = codes;
+  $('askTitle').textContent = codes.length === 1 ? 'Delete game ' + codes[0] + '?' : 'Delete ' + codes.length + ' games?';
+  $('ask').showModal();
+}
+// Firebase only allows a delete that is filed under the private key in the same update
+async function remove(codes){
+  const kill = {}, tidy = {};
+  for (const c of codes){ kill['games/' + c] = null; kill['kill/k' + key + '/' + c] = true; tidy['kill/k' + key + '/' + c] = null }
+  try {
+    await db.update(db.ref(d), kill);
+    codes.forEach(c => picked.delete(c)); render();
+    toast(codes.length === 1 ? 'Game deleted' : codes.length + ' games deleted');
+    await db.update(db.ref(d), tidy).catch(() => {});
+  } catch { toast("Couldn't delete. Check your connection and the Firebase rules.") }
+}
+$('delSel').onclick = () => confirmDelete([...picked]);
+$('clear').onclick = () => { picked.clear(); render() };
+$('no').onclick = () => $('ask').close();
+$('yes').onclick = () => { $('ask').close(); remove(asking) };
+
+function fail(t){ $('status').textContent = t; $('status').className = 'warn'; $('board').hidden = true; $('bar').hidden = true }
+async function start(){
+  key = (location.hash.match(/^#k=(\d{12})$/) || [])[1];
+  if (!key) return fail('This page needs its full private link, including the part after the #.');
+  const base = 'https://www.gstatic.com/firebasejs/10.12.2/';
+  try {
+    const [{initializeApp}, m] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-database.js')]);
+    db = m; d = db.getDatabase(initializeApp(FIREBASE_CONFIG));
+  } catch { return fail("Couldn't connect. Check your internet and reload.") }
+  let ready = false, on = false, refused = false;
+  const status = () => { if (!refused) $('status').textContent = !on ? 'Connecting…' : ready ? 'Updates live' : 'Loading games…' };
+  db.onValue(db.ref(d, '.info/connected'), s => { on = s.val(); status() });
+  db.onValue(db.query(db.ref(d, 'games'), db.orderByChild('created'), db.startAt(Number(key))), s => {
+    games = s.val() || {}; ready = true; status(); $('board').hidden = false; render();
+  }, () => { refused = true; fail("Firebase refused this link. Check that the private key matches the one in the database rules.") });
+  setInterval(() => { if (ready && !refused) render() }, 30000);
+}
+addEventListener('hashchange', () => location.reload());
+start();
+</script>
+</body>
+</html>
