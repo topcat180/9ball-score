@@ -45,6 +45,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .deadRow{display:flex;gap:10px;align-items:center;min-height:36px;margin-top:12px;padding:6px 12px;border:1px solid var(--line);border-radius:10px}
 .deadRow .minis{min-height:22px;margin:0}
 .name{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button.name{display:block;min-height:0;padding:0;border:0;border-radius:0;background:none;text-align:left}
+button.name::after{content:'';position:absolute;inset:0;border-radius:14px}   /* the whole box is tappable */
+button.name:focus-visible{outline:0}
+button.name:focus-visible::after{outline:3px solid var(--hot);outline-offset:2px}
+button.name:active::after{background:#ffffff1f}
 .pts{font-size:54px;line-height:1.05;font-weight:800;font-variant-numeric:tabular-nums}
 .sub{font-size:14px;color:var(--dim)}
 .track{height:8px;border-radius:4px;background:var(--bg);margin:8px 0;overflow:hidden}
@@ -247,6 +252,12 @@ function tapBall(n, state){
   act((state === 'made' ? 'd' : state === 'dead' ? 'x' : 'b') + n);
 }
 
+// Tapping the waiting player ends the other's turn, the same as the End turn button
+function tapPlayer(){
+  if (Date.now() - otherAt < 700) return toast('Someone else just updated the score. Check it and tap again.');
+  act('t');
+}
+
 function render(){
   const s = tally(game), over = s.winner !== null, P = game.players;
   $('code').textContent = code;
@@ -254,12 +265,14 @@ function render(){
   $('win').hidden = !over;
   if (over) $('win').textContent = P[s.winner].name + ' wins!';
   $('players').replaceChildren(...P.map((p,i) => {
-    const t = TARGETS[p.sl], el = document.createElement('div');
+    const t = TARGETS[p.sl], el = document.createElement('div'), tap = canScore && !over && s.turn !== i;
     el.className = 'player' + (over ? '' : s.turn === i ? ' on' : ' off');
-    el.innerHTML = '<div class="tag">At the table</div><div class="name"></div><div class="sub"></div><div class="pts"></div><div class="track"><div class="fill"></div></div><div class="sub"></div><div class="minis"></div>';
+    el.innerHTML = '<div class="tag">At the table</div>' + (tap ? '<button class="name"></button>' : '<div class="name"></div>') + '<div class="sub"></div><div class="pts"></div><div class="track"><div class="fill"></div></div><div class="sub"></div><div class="minis"></div>';
     const [, name, sl, pts, track, need, made] = el.children;
     made.append(...minis(s.made[i]));
-    name.textContent = p.name; sl.textContent = 'Skill level ' + p.sl;
+    name.textContent = p.name;
+    if (tap){ name.onclick = tapPlayer; name.setAttribute('aria-label', p.name + ', put at the table') }
+    sl.textContent = 'Skill level ' + p.sl;
     pts.textContent = s.score[i];
     track.firstChild.style.width = Math.min(100, s.score[i] / t * 100) + '%';
     need.textContent = 'Needs ' + Math.max(0, t - s.score[i]) + ' more of ' + t;
