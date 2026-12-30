@@ -3,7 +3,7 @@
   "short_name": "Nine Ball",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#0f2a2e",
-  "theme_color": "#0f2a2e",
+  "background_color": "#0c0d11",
+  "theme_color": "#0c0d11",
   "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }]
 }

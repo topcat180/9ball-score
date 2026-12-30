@@ -4,108 +4,185 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Nine Ball Score</title>
-<meta name="claude:search" content="A nine-ball pool scorekeeper using APA skill level targets. Tap balls as they are made, end turns, mark dead balls and undo. Dark green table look with big scores for two players.">
-<meta name="theme-color" content="#0f2a2e">
+<meta name="claude:search" content="A nine-ball pool scorekeeper using APA skill level targets. Tap balls as they are made, end turns, mark dead balls and undo. Clean light or dark look with glossy balls and a progress ring around each player's score.">
+<meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Nine Ball">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<script>
+// Light or dark: this phone's saved choice, otherwise its own setting. Set early so the page doesn't flash.
+{let t;try{t=localStorage.getItem('theme')}catch{}
+document.documentElement.dataset.look=t==='dark'||t==='light'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}
+</script>
 <style>
-:root{--bg:#0f2a2e;--panel:#173a3f;--line:#2b555b;--ink:#f3f1e7;--dim:#a9c0c0;--hot:#ffc93c;--bad:#ff8a73}
+:root{color-scheme:light;--bg:#fff;--ink:#11131a;--dim:#5d6270;--card:#f3f3f5;--track:#dcdde2;--active:#2447f0;--glow:#2447f04d;--soft:#fff;--main:#11131a;--mainInk:#fff;--used:#d3d4da;--disc:#fff;--drop:#11131a59;--rim:#0000;--sw:#e4e5ea;--knob:#fff;--field:#fff;--line:#d3d4da;--bad:#b91c26;--focus:#2447f0}
+:root[data-look=dark]{color-scheme:dark;--bg:#0c0d11;--ink:#f4f5f8;--dim:#a3a8b5;--card:#1a1c23;--track:#333743;--active:#2f50f5;--glow:#2f50f540;--soft:#2b2e38;--main:#fff;--mainInk:#11131a;--used:#2b2e38;--disc:#1a1c23;--drop:#000000b3;--rim:#ffffff2e;--sw:#2b2e38;--knob:#4a4f5e;--field:#0c0d11;--line:#3d4250;--bad:#ff8f86;--focus:#9db0ff}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,-apple-system,Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
-main{max-width:520px;margin:auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
-h1{font-size:28px;margin:8px 0 4px}h2{font-size:18px;margin:0 0 12px}
-p{margin:0 0 12px;color:var(--dim)}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}
-label{display:block;font-size:14px;color:var(--dim);margin-bottom:4px}
-input,select,button{font:inherit;color:inherit;min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:8px 12px;width:100%}
-button{cursor:pointer;font-weight:600;touch-action:manipulation}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.35 Figtree,system-ui,-apple-system,Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+h1,h2,p{margin:0}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation;border:0;background:none}
 button:disabled{opacity:.35;cursor:default}
-button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
-.main{background:var(--hot);border-color:var(--hot);color:#1b1b12}
-.row{display:grid;grid-template-columns:1fr 128px;gap:10px;margin-bottom:12px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.bar{display:flex;gap:10px;align-items:center;justify-content:space-between}
-.bar button{width:auto}
-#codeIn{text-transform:uppercase;letter-spacing:.2em;font-weight:700}
-.code{font-size:26px;font-weight:800;letter-spacing:.14em}
-.player{border:2px solid var(--line);border-radius:14px;padding:12px;background:var(--panel);min-width:0}
-.player.on{border-color:var(--hot);background:#3d4a2c;box-shadow:0 0 0 3px var(--hot)}
-.player.off{opacity:.72}
-.player{position:relative}
-.tag{position:absolute;top:-12px;left:10px;font-size:13px;font-weight:700;line-height:20px;padding:0 8px;border-radius:10px;visibility:hidden}
-.on .tag{visibility:visible;background:var(--hot);color:#1b1b12}
-.minis{display:flex;flex-wrap:wrap;gap:4px;min-height:48px;align-content:flex-start;margin-top:8px}
-.mini{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--c);border:1px solid #ffffff59}
-.mini i{font:800 10px/14px system-ui,sans-serif;width:14px;height:14px;border-radius:50%;background:#fff;color:#111;text-align:center}
-.mini.nine{background:linear-gradient(#fff 22%,#f2b705 22% 78%,#fff 78%)}
-.deadRow{display:flex;gap:10px;align-items:center;min-height:36px;margin-top:12px;padding:6px 12px;border:1px solid var(--line);border-radius:10px}
-.deadRow .minis{min-height:22px;margin:0}
-.name{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-button.name{display:block;min-height:0;padding:0;border:0;border-radius:0;background:none;text-align:left}
-button.name::after{content:'';position:absolute;inset:0;border-radius:14px}   /* the whole box is tappable */
-button.name:focus-visible{outline:0}
-button.name:focus-visible::after{outline:3px solid var(--hot);outline-offset:2px}
-button.name:active::after{background:#ffffff1f}
-.pts{font-size:54px;line-height:1.05;font-weight:800;font-variant-numeric:tabular-nums}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .sub{font-size:14px;color:var(--dim)}
-.track{height:8px;border-radius:4px;background:var(--bg);margin:8px 0;overflow:hidden}
-.fill{height:100%;background:var(--hot)}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;margin:8px 0}
-.stats b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
-.balls{display:grid;grid-template-columns:repeat(5,1fr);gap:8px 10px;margin:8px 0 12px;justify-items:center}
-#hint{margin:0 0 12px;font-size:15px}
-.ball{width:52px;min-height:0;aspect-ratio:1;padding:0;border-radius:50%;border:2px solid #ffffff40;display:grid;place-items:center;background:var(--c)}
-.ball i{font-style:normal;background:#fff;color:#111;border-radius:50%;width:54%;aspect-ratio:1;display:grid;place-items:center;font-weight:800}
-.ball.nine{background:linear-gradient(#fff 22%,#f2b705 22% 78%,#fff 78%)}
-.ball{position:relative}
-.ball.made::before,.ball.dead::before{content:'';position:absolute;inset:-2px;border-radius:50%;background:#0f2a2eb8}
-.ball.made::after,.ball.dead::after{position:absolute;right:-5px;top:-5px;width:22px;height:22px;border-radius:50%;font:800 13px/22px system-ui,sans-serif;color:#1b1b12;text-align:center}
-.ball.made::after{content:'✓';background:var(--hot)}
-.ball.dead::after{content:'✕';background:var(--bad)}
-.win{background:var(--hot);color:#1b1b12;text-align:center;font-size:22px;font-weight:800}
-#toast{position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));max-width:488px;margin:auto;background:#fff;color:#111;padding:12px 16px;border-radius:10px;text-align:center}
 .warn{color:var(--bad);font-size:14px}
+/* light / dark switch */
+.look{position:relative;flex:none;width:72px;height:44px;padding:0}
+.look::before{content:'';position:absolute;left:0;top:4px;width:72px;height:36px;border-radius:18px;background:var(--sw)}
+.look::after{content:'';position:absolute;left:3px;top:7px;width:30px;height:30px;border-radius:50%;background:var(--knob);box-shadow:0 1px 4px #0004;transition:transform .15s}
+[data-look=dark] .look::after{transform:translateX(36px)}
+.look svg{position:absolute;z-index:1;top:13px;left:9px}
+.look svg+svg{left:45px}
+@media(prefers-reduced-motion:reduce){.look::after{transition:none}}
+main{max-width:520px;margin:auto}
+section{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+.head{display:flex;align-items:center;gap:4px;padding:calc(18px + env(safe-area-inset-top)) 12px 12px 20px}
+.head>:first-child{margin-right:auto}
+.tray{flex-grow:1;background:var(--card);border-radius:28px 28px 0 0;padding:18px 16px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column}
+.big{min-height:56px;border-radius:18px;padding:0 20px;font-size:17px;font-weight:700;background:var(--main);color:var(--mainInk);overflow:hidden;text-overflow:ellipsis}
+.go{background:var(--active);color:#fff;box-shadow:0 10px 22px var(--glow)}
+.shine{background:radial-gradient(circle at 34% 24%,#ffffffd9 0%,#ffffff40 14%,#fff0 34%),radial-gradient(circle at 50% 42%,#0000 48%,#0006 100%),var(--c);box-shadow:0 7px 11px var(--drop),0 0 0 1px var(--rim)}
+.nine{--c:linear-gradient(#f6f3ea 22%,#f7bd12 22% 78%,#f6f3ea 78%)}
+/* start screen */
+#home .head{gap:12px;padding-right:16px;padding-bottom:18px}
+#home .head>:first-child{margin:0}
+#home .head div{flex-grow:1;min-width:0}
+h1{font-size:23px;font-weight:800;line-height:1.15}
+h2{font-size:19px;font-weight:700}
+.logo{flex:none;width:52px;height:52px;border-radius:50%;display:grid;place-items:center}
+.logo i{width:28px;height:28px;border-radius:50%;background:#fff;color:#11131a;font:800 17px/28px Figtree,system-ui,sans-serif;text-align:center}
+#localNote{padding:0 20px 14px;color:var(--dim)}
+#joinForm{margin:0 16px 16px;border-radius:24px;background:var(--card);padding:16px}
+#joinForm label{font-size:19px;font-weight:700;color:var(--ink);margin-bottom:10px}
+#joinForm div{display:flex;gap:10px}
+#joinForm button{min-height:50px;border-radius:14px;padding:0 26px;flex:none}
+label,legend{display:block;font-size:14px;color:var(--dim);margin-bottom:5px;padding:0}
+input,select{width:100%;min-width:0;height:50px;border:1px solid var(--line);border-radius:14px;background:var(--field);padding:0 14px;font-size:17px;font-weight:600}
+select{padding:0 6px 0 10px}
+input::placeholder{color:var(--dim);font-weight:500;text-transform:none;letter-spacing:0}
+#codeIn{text-transform:uppercase;letter-spacing:.12em}
+#newForm{gap:15px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 136px;gap:10px}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+.seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;border-radius:16px;background:var(--sw);position:relative}
+.seg input{position:absolute;opacity:0;width:1px;height:1px}
+.seg label{margin:0;height:44px;line-height:44px;padding:0 10px;border-radius:12px;color:var(--ink);font-size:16px;font-weight:600;text-align:center;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seg input:checked+label{background:var(--active);color:#fff;font-weight:700}
+.seg input:focus-visible+label{outline:3px solid var(--focus);outline-offset:2px}
+#meLine{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#meLine span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#meChange{min-height:44px;padding:0 4px 0 16px;font-weight:700;text-decoration:underline;text-underline-offset:4px}
+#newForm .big{margin-top:auto;min-height:58px;flex:none}
+.note{font-size:13px;line-height:1.4;color:var(--dim)}
+/* scoring screen: sizes step down on shorter phones so everything stays on one screen */
+#game{--ring:141px;--ball:64px;--pad:16px;--gap:12px}
+.code{font-size:22px;font-weight:700;line-height:1.2;letter-spacing:.06em}
+.head .sub{font-size:13px}
+.icon{width:44px;height:44px;padding:0;border-radius:50%;display:grid;place-items:center}
+#offline{padding:0 20px 8px}
+#players{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:0 16px}
+.player{position:relative;min-width:0;border-radius:24px;background:var(--card);--arc:var(--ink);--soft2:var(--dim);--back:var(--track);padding:var(--pad);display:flex;flex-direction:column;align-items:center;gap:var(--gap);text-align:center}
+.player.on,.player.won{background:var(--active);color:#fff;--arc:#fff;--soft2:#fff;--back:#ffffff47;box-shadow:0 12px 28px var(--glow)}
+.player.won{background:#12784a;box-shadow:none}
+.who{width:100%;line-height:1.25}
+.name{display:block;width:100%;padding:0;font-size:20px;font-weight:700;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button.name::after{content:'';position:absolute;z-index:1;inset:0;border-radius:24px}   /* the whole box is tappable */
+button.name:focus-visible{outline:0}
+button.name:focus-visible::after{outline:3px solid var(--focus);outline-offset:2px}
+button.name:active::after{background:#8883}
+.player .sub{color:var(--soft2)}
+.ring{position:relative;width:min(100%,var(--ring));aspect-ratio:1;display:grid;place-items:center}
+.ring svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke-width:10}
+.ring .back{stroke:var(--back)}
+.ring .arc{stroke:var(--arc);stroke-linecap:round}
+.pts{font-size:calc(var(--ring)*.48);font-weight:700;line-height:1}
+.need{font-size:15px}
+/* pocketed balls overlap rather than wrap, so the screen never jumps */
+.minis{display:flex;justify-content:center;width:100%;height:24px}
+.minis span{flex:0 1 28px;min-width:0}
+.minis span:last-child{flex:none}
+.mini{display:block;width:24px;height:24px;border-radius:50%;background:var(--c);color:#fff;font:800 12px/24px Figtree,system-ui,sans-serif;text-align:center;box-shadow:0 0 0 1px #ffffff80}
+.pale{color:#11131a}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr 1.3fr;padding:20px 16px 16px;text-align:center}
+.stats b{display:block;font-size:24px;line-height:28px;font-weight:700;font-variant-numeric:tabular-nums}
+.stats .sub{font-size:13px;white-space:nowrap}
+#deadMinis{height:28px;align-items:center}
+#deadMinis:empty::before{content:'–';color:var(--dim);font-size:20px}
+#deadMinis.many{max-width:66px;margin:auto;flex-wrap:wrap;align-content:center;gap:1px}
+#deadMinis.many span{flex:none}
+.many .mini{width:15px;height:15px;font-size:10px;line-height:15px}
+#game .tray{gap:14px;justify-content:space-between}
+#controls{display:contents}
+#hint{font-size:14px;color:var(--dim);text-align:center}
+#win{font-size:24px;font-weight:800;text-align:center;line-height:1.15;overflow-wrap:anywhere}
+.balls{display:flex;flex-wrap:wrap;justify-content:center;gap:clamp(9px,2.2vh,18px) 9px;max-width:380px;margin:0 auto}
+.ball{position:relative;width:min(var(--ball),calc((100vw - 68px)/5));aspect-ratio:1;padding:0;border-radius:50%;display:grid;place-items:center}
+.ball i{width:56%;aspect-ratio:1;border-radius:50%;background:#fff;color:#11131a;font-style:normal;font-weight:800;font-size:calc(var(--ball)*.33);display:grid;place-items:center}
+.ball.made,.ball.dead{background:var(--used);box-shadow:none}
+.ball.made i,.ball.dead i{background:var(--disc);color:var(--dim)}
+.ball.made::after,.ball.dead::after{position:absolute;right:-4px;top:-4px;width:24px;height:24px;border-radius:50%;font:800 13px/24px system-ui,sans-serif;color:#fff;text-align:center}
+.ball.made::after{content:'✓';background:var(--active)}
+.ball.dead::after{content:'✕';background:#c8232c}
+.acts{display:flex;gap:10px}
+#undo{flex:none;min-height:56px;border-radius:18px;padding:0 22px;background:var(--soft);font-size:17px;font-weight:600}
+#turn{flex:1;min-width:0;white-space:nowrap}
+#watching{margin:auto;text-align:center;color:var(--dim)}
+@media(max-height:770px){
+#game{--ring:112px;--ball:56px;--pad:12px;--gap:8px}
+.head{padding-top:calc(10px + env(safe-area-inset-top));padding-bottom:8px}
+.stats{padding:12px 16px 10px}
+#game .tray{padding-top:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom));gap:10px}
+}
+@media(max-height:650px){
+#game{--ring:88px;--ball:50px;--pad:10px;--gap:6px}
+.head{padding-top:calc(4px + env(safe-area-inset-top));padding-bottom:4px}
+.stats{padding:8px 16px}
+.big,#undo{min-height:50px}
+}
+#toast{position:fixed;z-index:9;left:16px;right:16px;top:calc(12px + env(safe-area-inset-top));max-width:480px;margin:auto;background:var(--main);color:var(--mainInk);padding:14px 16px;border-radius:16px;text-align:center;font-weight:600;box-shadow:0 8px 24px #0005;pointer-events:none}
 </style>
 </head>
 <body>
 <main>
 <section id="home">
-  <h1>Nine Ball Score</h1>
-  <p>APA scoring, live on everyone's phone.</p>
-  <p class="warn" id="localNote" hidden>Practice mode: live sharing isn't connected yet, so games stay on this device.</p>
-  <form class="card" id="joinForm">
-    <h2>Join a game</h2>
-    <label for="codeIn">Game code</label>
-    <div class="row"><input id="codeIn" maxlength="4" autocomplete="off" autocapitalize="characters" required><button>Join</button></div>
+  <div class="head"><span class="logo shine nine" aria-hidden="true"><i>9</i></span><div><h1>Nine Ball Score</h1><p class="sub">APA scoring, live</p></div><button type="button" class="look" role="switch" aria-label="Dark mode"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/></svg></button></div>
+  <p class="warn" id="localNote" hidden>Practice version: games stay on this device.</p>
+  <form id="joinForm">
+    <label for="codeIn">Join a game</label>
+    <div><input id="codeIn" maxlength="4" placeholder="Game code" autocomplete="off" autocapitalize="characters" required><button class="big">Join</button></div>
   </form>
-  <form class="card" id="newForm">
+  <form class="tray" id="newForm">
     <h2>Start a game</h2>
     <div class="row"><div><label for="n0">Player 1</label><input id="n0" maxlength="20" required></div><div><label for="s0">Skill level</label><select id="s0"></select></div></div>
     <div class="row"><div><label for="n1">Player 2</label><input id="n1" maxlength="20" required></div><div><label for="s1">Skill level</label><select id="s1"></select></div></div>
-    <label for="first">Who won the lag?</label>
-    <select id="first"><option value="0">Player 1</option><option value="1">Player 2</option></select>
-    <button class="main" style="margin-top:14px">Start game</button>
+    <fieldset><legend>Who won the lag?</legend><div class="seg"><input type="radio" name="first" id="f0" value="0" checked><label for="f0"></label><input type="radio" name="first" id="f1" value="1"><label for="f1"></label></div></fieldset>
+    <div id="meBox"><label for="me">Your name</label><input id="me" maxlength="20" autocomplete="off" required></div>
+    <div id="meLine" hidden><span>Starting as <b id="meName"></b></span><button type="button" id="meChange">Change</button></div>
+    <button class="big go main">Start game</button>
+    <p class="note">Your name and this phone's tag (<span id="tag"></span>) are saved with the game, to show who started it.</p>
   </form>
 </section>
 
 <section id="game" hidden>
-  <div class="bar"><div><span class="sub">Game code</span><div class="code" id="code"></div></div><div class="bar"><button id="share">Share</button><button id="leave">Leave</button></div></div>
+  <div class="head"><div><div class="sub">Game code</div><div class="code" id="code"></div></div><button type="button" class="look" role="switch" aria-label="Dark mode"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/></svg></button><button class="icon" id="share" aria-label="Share game"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></button><button class="icon" id="leave" aria-label="Leave game"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <p class="warn" id="offline" hidden>No connection. Reconnecting…</p>
-  <div class="card win" id="win" hidden></div>
-  <div class="two" id="players" style="margin-top:18px"></div>
-  <div class="deadRow"><span class="sub">Dead this rack</span><div class="minis" id="deadMinis"></div></div>
-  <div class="stats"><div><b id="inn"></b><span class="sub">Innings</span></div><div><b id="dead"></b><span class="sub">Dead balls</span></div><div><b id="rack"></b><span class="sub">Rack</span></div></div>
-  <div id="controls">
-    <p id="hint" aria-live="polite"></p>
-    <div class="balls" id="balls"></div>
-    <button class="main" id="turn"></button>
-    <button id="undo" style="margin-top:10px">Undo</button>
+  <div id="players"></div>
+  <div class="stats"><div><b id="rack"></b><span class="sub">Rack</span></div><div><b id="inn"></b><span class="sub">Innings</span></div><div><b id="dead"></b><span class="sub">Dead balls</span></div><div><div class="minis" id="deadMinis"></div><span class="sub">Dead this rack</span></div></div>
+  <div class="tray">
+    <p id="win" hidden></p>
+    <div id="controls">
+      <p id="hint" aria-live="polite"></p>
+      <div class="balls" id="balls"></div>
+      <div class="acts"><button id="undo">Undo</button><button class="big" id="turn"></button></div>
+    </div>
+    <p id="watching" hidden>You're watching. The score updates by itself.</p>
+    <button class="big" id="help" hidden>Help keep score</button>
   </div>
-  <button id="help" hidden>Help keep score</button>
 </section>
 </main>
 <div id="toast" role="status" hidden></div>
@@ -123,12 +200,28 @@ const FIREBASE_CONFIG = {
 };
 
 const TARGETS = {1:14,2:19,3:25,4:31,5:38,6:46,7:55,8:65,9:75};
-const COLORS = ['','#f2b705','#1f5fc4','#d62f2f','#6a3fa0','#ee7a1a','#1d8a4e','#8a2432','#151515'];
+const COLORS = ['','#f7bd12','#2a55c8','#dd2f34','#7340b0','#f5821f','#168a50','#8f2438','#1a1a1f'];
 const $ = id => document.getElementById(id);
 const mem = {
   get(k){try{return localStorage.getItem(k)}catch{return null}},
   set(k,v){try{localStorage.setItem(k,v)}catch{}}
 };
+
+/* ---------- Light and dark ---------- */
+function setLook(t){
+  document.documentElement.dataset.look = t;
+  document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#0c0d11' : '#ffffff';
+  document.querySelectorAll('.look').forEach(b => b.setAttribute('aria-checked', t === 'dark'));
+}
+setLook(document.documentElement.dataset.look);
+document.querySelectorAll('.look').forEach(b => b.onclick = () => {
+  const t = document.documentElement.dataset.look === 'dark' ? 'light' : 'dark';
+  setLook(t); try { localStorage.setItem('theme', t) } catch {}
+});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
+  let saved; try { saved = localStorage.getItem('theme') } catch {}
+  if (!saved) setLook(e.matches ? 'dark' : 'light');
+});
 
 /* ---------- Rules: the whole score is worked out from a list of taps ----------
    b5 = shooter made the 5, d5 = the 5 is dead, x5 = the 5 is back on the table, t = turn over */
@@ -236,12 +329,12 @@ async function act(e){
 
 // Small ball icons for the current rack
 const minis = list => list.map(n => {
-  const b = document.createElement('span');
-  b.className = 'mini' + (n === 9 ? ' nine' : '');
+  const w = document.createElement('span'), b = document.createElement('i');
+  b.className = 'mini' + (n === 9 ? ' nine' : '') + ([1,5,9].includes(n) ? ' pale' : '');
   if (n < 9) b.style.setProperty('--c', COLORS[n]);
   b.setAttribute('role', 'img'); b.setAttribute('aria-label', n + ' ball');
-  b.innerHTML = '<i>' + n + '</i>';
-  return b;
+  b.textContent = n; w.append(b);
+  return w;
 });
 
 // Each tap moves a ball on: made, then dead, then back on the table
@@ -266,24 +359,24 @@ function render(){
   if (over) $('win').textContent = P[s.winner].name + ' wins!';
   $('players').replaceChildren(...P.map((p,i) => {
     const t = TARGETS[p.sl], el = document.createElement('div'), tap = canScore && !over && s.turn !== i;
-    el.className = 'player' + (over ? '' : s.turn === i ? ' on' : ' off');
-    el.innerHTML = '<div class="tag">At the table</div>' + (tap ? '<button class="name"></button>' : '<div class="name"></div>') + '<div class="sub"></div><div class="pts"></div><div class="track"><div class="fill"></div></div><div class="sub"></div><div class="minis"></div>';
-    const [, name, sl, pts, track, need, made] = el.children;
-    made.append(...minis(s.made[i]));
+    el.className = 'player' + (over ? (s.winner === i ? ' won' : '') : s.turn === i ? ' on' : ' off');
+    el.innerHTML = '<div class="who">' + (tap ? '<button class="name"></button>' : '<div class="name"></div>') + '<div class="sub role"></div></div><div class="ring"><svg viewBox="0 0 136 136" aria-hidden="true"><circle class="back" cx="68" cy="68" r="62"/><circle class="arc" cx="68" cy="68" r="62" pathLength="100" transform="rotate(-90 68 68)"/></svg><div><div class="pts"></div><div class="sub of"></div></div></div><div class="need"><b></b>, level ' + Number(p.sl) + '</div><div class="minis"></div>';
+    const q = c => el.querySelector(c), name = q('.name'), arc = q('.arc'), done = Math.min(100, s.score[i] / t * 100);
     name.textContent = p.name;
     if (tap){ name.onclick = tapPlayer; name.setAttribute('aria-label', p.name + ', put at the table') }
-    sl.textContent = 'Skill level ' + p.sl;
-    pts.textContent = s.score[i];
-    track.firstChild.style.width = Math.min(100, s.score[i] / t * 100) + '%';
-    need.textContent = 'Needs ' + Math.max(0, t - s.score[i]) + ' more of ' + t;
+    q('.role').textContent = over ? (s.winner === i ? 'Winner' : 'Game over') : s.turn === i ? 'At the table' : tap ? 'Tap to switch' : 'Waiting';
+    q('.pts').textContent = s.score[i]; q('.of').textContent = 'of ' + t;
+    q('.need b').textContent = Math.max(0, t - s.score[i]) + ' to go';
+    arc.setAttribute('stroke-dasharray', done + ' 200'); if (!done) arc.style.display = 'none';
+    q('.minis').append(...minis(s.made[i]));
     return el;
   }));
-  $('deadMinis').replaceChildren(...minis(s.deadNow));
-  $('controls').hidden = !canScore; $('help').hidden = canScore;
+  $('deadMinis').replaceChildren(...minis(s.deadNow)); $('deadMinis').className = 'minis' + (s.deadNow.length > 3 ? ' many' : '');
+  $('controls').hidden = !canScore; $('help').hidden = canScore; $('watching').hidden = canScore || over;
   $('hint').textContent = over ? (s.last < 9 ? 'Game over. If the ' + s.last + ' was dead, tap it again.' : 'Game over. Undo if that was a mis-tap.') : '1 tap made · 2 taps dead · 3 taps clear';
   $('balls').replaceChildren(...[1,2,3,4,5,6,7,8,9].map(n => {
     const b = document.createElement('button');
-    b.className = 'ball' + (n === 9 ? ' nine' : '') + (s.gone[n] ? ' ' + s.gone[n] : '');
+    b.className = 'ball shine' + (n === 9 ? ' nine' : '') + (s.gone[n] ? ' ' + s.gone[n] : '');
     if (n < 9) b.style.setProperty('--c', COLORS[n]);
     b.innerHTML = '<i>' + n + '</i>';
     b.setAttribute('aria-label', n + ' ball' + (s.gone[n] ? ', ' + s.gone[n] : ''));
@@ -299,15 +392,28 @@ function render(){
 for (const i of [0,1]){
   for (const sl in TARGETS) $('s'+i).add(new Option(sl + ' (' + TARGETS[sl] + ' pts)', sl));
   $('s'+i).value = mem.get('s'+i) || 3; $('n'+i).value = mem.get('n'+i) || '';
-  const label = () => $('first').options[i].text = $('n'+i).value.trim() || 'Player ' + (i+1);
+  const label = () => document.querySelector('label[for=f' + i + ']').textContent = $('n'+i).value.trim() || 'Player ' + (i+1);
   $('n'+i).oninput = label; label();
 }
+// Who started the game: a name asked for once, and a random tag for this phone
+const tag = /^[0-9A-F]{4}$/.test(mem.get('tag')) ? mem.get('tag') : Array.from(crypto.getRandomValues(new Uint8Array(2)), n => n.toString(16).padStart(2, '0')).join('').toUpperCase();
+mem.set('tag', tag); $('tag').textContent = tag;
+function showMe(edit){
+  const name = mem.get('me') || '';
+  $('me').value = $('meName').textContent = name;
+  $('meBox').hidden = !!name && !edit; $('meLine').hidden = !$('meBox').hidden;
+}
+showMe();
+$('meChange').onclick = () => { showMe(true); $('me').focus(); $('me').select() };
 $('newForm').onsubmit = async ev => {
   ev.preventDefault();
   const players = [0,1].map(i => ({name: $('n'+i).value.trim() || 'Player ' + (i+1), sl: Number($('s'+i).value)}));
   players.forEach((p,i) => { mem.set('n'+i, p.name); mem.set('s'+i, p.sl) });
+  const me = $('me').value.trim();
+  if (!me){ showMe(true); $('me').value = ''; $('me').focus(); return toast('Add your name to start a game') }   // only spaces
+  mem.set('me', me); showMe();
   if (!online) return toast('Not connected yet. Check your internet and try again.');
-  const g = {players, first: Number($('first').value), created: Date.now(), log: []};
+  const g = {players, first: Number(document.querySelector('[name=first]:checked').value), created: Date.now(), by: {name: me, tag}, log: []};
   try {
     for (let n = 0; n < 5; n++){ const c = newCode(); if (await store.create(c, g)) return enter(c, true) }
     toast("Couldn't start a game. Try again.");
